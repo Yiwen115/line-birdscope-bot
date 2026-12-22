@@ -27,6 +27,8 @@ import json
 import os
 import random
 import re
+import secrets
+import time
 import threading
 import urllib.request
 from collections import Counter
@@ -35,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import records as store
 from config import LINKS
 from knowledge import BIRDS, QUESTS, QUIZ, SPOTS, find_bird
-from messages import HELP, IDENTIFY_FALLBACK, WELCOME, reply_for_text
+from messages import HELP, IDENTIFY_FALLBACK, QUICK_HELP, WELCOME, reply_for_text
 from richmenu import richmenu_payload
 
 LINE_REPLY_URL = "https://api.line.me/v2/bot/message/reply"
@@ -63,6 +65,29 @@ def env(name):
 
 def public_base_url():
     return (env("PUBLIC_BASE_URL") or env("RENDER_EXTERNAL_URL")).rstrip("/")
+
+
+def asset_url(name):
+    base = public_base_url()
+    return f"{base}/assets/{name}" if base else None
+
+
+# 使用者傳的鳥照片暫存一小時，讓辨識卡片可以直接顯示原圖
+PHOTO_STORE = {}
+
+
+def save_photo(image_bytes, mime):
+    base = public_base_url()
+    if not base or not image_bytes:
+        return None
+    token = secrets.token_hex(16)
+    PHOTO_STORE[token] = (image_bytes, mime or "image/jpeg", time.time() + 3600)
+    ext = "png" if (mime or "").endswith("png") else "jpg"
+    return f"{base}/photo/{token}.{ext}"
+
+
+def image_message(url):
+    return {"type": "image", "originalContentUrl": url, "previewImageUrl": url}
 
 
 # ---------- LINE 回覆（含快速回覆按鈕） ----------
@@ -101,6 +126,8 @@ def make_reply(text, quick=None):
 
 
 def to_line_message(reply):
+    if isinstance(reply, dict) and reply.get("messages"):
+        return reply["messages"][0]
     if isinstance(reply, dict) and reply.get("flex"):
         message = {
             "type": "flex",
@@ -144,9 +171,11 @@ def line_reply(reply_token, reply):
         text = reply["text"] if isinstance(reply, dict) else str(reply)
         print(f"[local] 未設定 LINE_CHANNEL_ACCESS_TOKEN，略過回覆：{text[:60]}", flush=True)
         return False
-    ok = _send_line_payload(
-        {"replyToken": reply_token, "messages": [to_line_message(reply)]}
-    )
+    if isinstance(reply, dict) and reply.get("messages"):
+        messages = reply["messages"][:5]
+    else:
+        messages = [to_line_message(reply)]
+    ok = _send_line_payload({"replyToken": reply_token, "messages": messages})
     if not ok and isinstance(reply, dict) and reply.get("flex"):
         # Flex 失敗時退回純文字，確保使用者還是收到內容
         print("[warn] Flex 回覆失敗，退回純文字", flush=True)
@@ -356,6 +385,7 @@ def handle_image_event(event):
                 btn_message("換角度重拍"),
             ],
             note=note,
+            image_url=save_photo(image_bytes, mime),
         ),
         fallback,
         quick=[
@@ -498,7 +528,8 @@ def my_records_reply(user_id):
                 btn_message("生態分析", "分析"),
                 btn_uri("網站紀錄", LINKS["record"]),
             ],
-            note="紀錄依使用者隔離，CSV 下載連結 24 小時內有效，建議匯出備份",
+            note="CSV 下載連結 24 小時內有效",
+            image_url=asset_url("banner.png"),
         ),
         "\n".join(lines),
         quick=[
@@ -537,7 +568,7 @@ FLEX_BLACK = "#0F2040"
 FLEX_GRAY = "#5A6078"
 
 
-def flex_card(title, subtitle, rows, buttons=None, note=None):
+def flex_card(title, subtitle, rows, buttons=None, note=None, image_url=None):
     """白底黑字、細線分隔的編輯式卡片，與網站視覺一致"""
     body = [
         {
@@ -611,6 +642,14 @@ def flex_card(title, subtitle, rows, buttons=None, note=None):
             }
         )
     bubble = {"type": "bubble", "body": {"type": "box", "layout": "vertical", "contents": body}}
+    if image_url:
+        bubble["hero"] = {
+            "type": "image",
+            "url": image_url,
+            "size": "full",
+            "aspectRatio": "20:13",
+            "aspectMode": "cover",
+        }
     if buttons:
         bubble["footer"] = {
             "type": "box",
@@ -674,7 +713,8 @@ def bird_card_reply(bird, heading):
                 btn_message("記錄這隻", f"記錄 {bird['zh']}"),
                 btn_message("聽鳥鳴", f"鳥鳴 {bird['zh']}"),
             ],
-            note="圖鑑共 824 種，含 32 種台灣特有種，含常見、紀錄與延伸參考物種",
+            note="圖鑑共 824 種，含 32 種台灣特有種",
+            image_url=asset_url("banner.png"),
         ),
         fallback,
         quick=[qr_message("知識卡"), qr_message("尋寶任務"), qr_message("我的紀錄")],
@@ -684,9 +724,8 @@ def bird_card_reply(bird, heading):
 def guide_search_reply(name):
     if not name:
         return make_reply(
-            "鳥類圖鑑查詢\n"
-            "請輸入「圖鑑 鳥名」，例如圖鑑 白頭翁，我會回基本資料與辨識特徵\n"
-            f"也可以直接開啟網站圖鑑，共有 824 種，含 32 種台灣特有種：{LINKS['guide']}",
+            "請輸入「圖鑑 鳥名」，例如圖鑑 白頭翁\n"
+            f"網站圖鑑（824 種）：{LINKS['guide']}",
             quick=[qr_message("圖鑑 白頭翁"), qr_message("知識卡"), qr_uri("開啟圖鑑", LINKS["guide"])],
         )
     bird = find_bird(name)
@@ -825,7 +864,8 @@ def quest_reply(user_id):
             f"已完成 {len(done)}/{len(QUESTS)}，家人朋友可以一起挑戰",
             rows,
             buttons=buttons,
-            note="完成後打「完成任務 編號」記錄進度，進度依使用者分開保存",
+            note="完成後打「完成任務 編號」記錄進度",
+            image_url=asset_url("banner.png"),
         ),
         "\n".join(lines),
         quick=[qr_message("知識闖關"), qr_message("我的紀錄"), qr_message("拍照辨識")],
@@ -932,7 +972,8 @@ def analysis_reply(user_id):
                 btn_message("我的紀錄"),
                 btn_uri("開啟網站", LINKS["home"]),
             ],
-            note="統計只依你在 LINE 存的紀錄，不含其他人的資料",
+            note="統計只依你在 LINE 存的紀錄",
+            image_url=asset_url("banner.png"),
         ),
         fallback,
         quick=[qr_message("匯出CSV"), qr_message("我的紀錄")],
@@ -1079,7 +1120,12 @@ def handle_text(event, text):
         )
 
     # 明確的關鍵字指令走固定回覆，其餘文字進 AI 問答
-    if t in ("辨識", "拍照", "拍照辨識", "這是什麼鳥", "說明", "操作說明", "操作", "教學", "怎麼用", "使用說明", "照片"):
+    if t in ("使用說明", "說明", "怎麼用", "如何使用"):
+        menu = asset_url("richmenu.png")
+        if menu:
+            return {"text": QUICK_HELP, "messages": [image_message(menu), {"type": "text", "text": QUICK_HELP}]}
+        return QUICK_HELP
+    if t in ("辨識", "拍照", "拍照辨識", "這是什麼鳥", "操作說明", "操作", "教學", "照片"):
         return reply_for_text(t)
 
     return qa_reply(user_id, t)
@@ -1112,6 +1158,9 @@ def handle_event(event):
     """處理單一 LINE 事件，回傳要回覆的文字／物件或 None"""
     event_type = event.get("type")
     if event_type in ("follow", "join"):
+        banner = asset_url("banner.png")
+        if banner:
+            return {"text": WELCOME, "messages": [image_message(banner), {"type": "text", "text": WELCOME}]}
         return WELCOME
     if event_type == "postback":
         return handle_postback(event)
@@ -1143,6 +1192,39 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+            return
+        asset_match = re.fullmatch(r"/assets/(banner|avatar|richmenu)\.png", self.path)
+        if asset_match:
+            base = os.path.dirname(os.path.abspath(__file__))
+            for candidate in (
+                os.path.join(base, asset_match.group(1) + ".png"),
+                os.path.join(base, "assets", asset_match.group(1) + ".png"),
+            ):
+                if os.path.exists(candidate):
+                    with open(candidate, "rb") as fh:
+                        body = fh.read()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/png")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+            self.send_response(404)
+            self.end_headers()
+            return
+        photo_match = re.fullmatch(r"/photo/([0-9a-f]{32})\.(jpg|png)", self.path)
+        if photo_match:
+            item = PHOTO_STORE.get(photo_match.group(1))
+            if item and item[2] > time.time():
+                body, mime, _exp = item
+                self.send_response(200)
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self.send_response(404)
+            self.end_headers()
             return
         match = re.fullmatch(r"/export/([0-9a-f]{32})\.csv", self.path)
         if match:
