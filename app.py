@@ -35,6 +35,7 @@ from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import records as store
+import charts
 import sounds
 from config import LINKS
 from knowledge import BIRDS, QUESTS, QUIZ, SPOTS, find_bird
@@ -1016,10 +1017,17 @@ def analysis_reply(user_id):
         ("地點分布", top_locations),
         ("紀錄期間", f"{dates[0][:10]} 至 {dates[-1][:10]}" if dates else ""),
     ]
+    chart_url = None
+    try:
+        png = charts.render_chart(records)
+        if png:
+            chart_url = save_photo(png, "image/png")
+    except Exception as exc:
+        print(f"[error] 數據圖產生失敗：{exc}", flush=True)
     fallback = "生態資料分析（依你的觀察紀錄）\n" + "\n".join(
         f"{k}：{v}" for k, v in rows if v
     ) + "\n統計只依你在 LINE 存的紀錄，匯出 CSV 可以備份整理"
-    return flex_reply(
+    card = flex_reply(
         "生態資料分析",
         flex_card(
             "生態資料分析",
@@ -1036,6 +1044,16 @@ def analysis_reply(user_id):
         fallback,
         quick=[qr_message("匯出CSV"), qr_message("我的紀錄")],
     )
+    if chart_url:
+        return {
+            "text": fallback,
+            "messages": [
+                image_message(chart_url),
+                {"type": "text", "text": fallback,
+                 "quickReply": {"items": card["quick"]}},
+            ],
+        }
+    return card
 
 
 def qr_reply():
@@ -1201,7 +1219,7 @@ def handle_text(event, text):
     if t in ("地圖", "觀察點", "觀察地圖", "淡江觀察點"):
         return map_reply()
 
-    if t in ("分析", "生態分析", "資料分析", "生態資料分析"):
+    if t in ("分析", "生態分析", "資料分析", "生態資料分析", "數據圖", "折線圖", "圖表", "長條圖"):
         return analysis_reply(user_id)
 
     if t.upper() in ("QR", "QR探索", "QR CODE", "QRCODE"):

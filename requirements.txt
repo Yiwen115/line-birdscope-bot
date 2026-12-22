@@ -1,2 +1,3 @@
 # 鳥聲轉 m4a 需要 ffmpeg，imageio-ffmpeg 提供跨平台執行檔
 imageio-ffmpeg>=0.5
+Pillow>=10
