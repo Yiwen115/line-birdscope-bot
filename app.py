@@ -35,6 +35,7 @@ from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import records as store
+import sounds
 from config import LINKS
 from knowledge import BIRDS, QUESTS, QUIZ, SPOTS, find_bird
 from messages import HELP, IDENTIFY_FALLBACK, QUICK_HELP, WELCOME, reply_for_text
@@ -804,24 +805,48 @@ def map_reply():
 
 
 def sound_reply(name):
-    if name:
-        bird = find_bird(name)
-        extra = f"\n{bird['zh']}的鳴聲：{bird['sound']}" if bird else ""
-        text = (
-            f"鳥鳴查詢：{name}{extra}\n"
-            f"到網站鳥鳴與聲景區塊聆聽對照：{LINKS['sound']}\n"
-            "聆聽時留意叫聲節奏、音高與重複方式，再對照圖鑑查證"
+    examples = "、".join(sounds.SOUNDS[c]["zh"] for c in sounds.SOUNDS)
+    quick = [qr_message("鳥鳴 白頭翁"), qr_message("知識卡")]
+    if not name:
+        return make_reply(
+            "打「鳥鳴 鳥名」直接在 LINE 聽鳥聲\n"
+            f"目前可聽：{examples}",
+            quick=quick,
         )
-    else:
-        text = (
-            "鳥鳴與聲景\n"
-            "輸入「鳥鳴 鳥名」例如鳥鳴 白頭翁，我會給聆聽提示\n"
-            f"網站鳥鳴：{LINKS['sound']}\n"
-            "你也可以直接傳語音或音訊給我，我會存成一筆聲景紀錄"
-            "目前不做自動鳥鳴辨識，這是後續擴充功能"
+    bird = find_bird(name)
+    if not bird:
+        return make_reply(
+            f"「{name}」還沒有內建鳥聲\n"
+            f"可先聽：{examples}\n"
+            f"更多鳥鳴在網站：{LINKS['sound']}",
+            quick=quick,
         )
+    code = sounds.CODE_BY_ZH.get(bird["zh"])
+    base = public_base_url()
+    if code and base:
+        path, duration = sounds.ensure_sound(code)
+        if path and duration:
+            info = sounds.SOUNDS[code]
+            text = (
+                f"{bird['zh']}｜{bird['sound']}\n"
+                f"錄音：{info['recordist']}，{info['license']}，Wikimedia Commons\n"
+                f"來源：{info['page_url']}"
+            )
+            audio = {
+                "type": "audio",
+                "originalContentUrl": f"{base}/sound/{code}.m4a",
+                "duration": duration,
+                "quickReply": {"items": [
+                    qr_message("圖鑑 " + bird["zh"], "圖鑑 " + bird["zh"]),
+                    qr_message("知識卡"),
+                ]},
+            }
+            return {"text": text, "messages": [{"type": "text", "text": text}, audio]}
+    # 查不到錄音、轉檔失敗或沒有公開網址：誠實退回文字加網站連結
+    reason = "目前還沒有可直接播放的錄音" if not code else "鳥聲暫時載入失敗"
     return make_reply(
-        text,
+        f"{bird['zh']}｜{bird['sound']}\n"
+        f"{reason}，可到網站鳥鳴聆聽：{LINKS['sound']}",
         quick=[qr_uri("開啟鳥鳴", LINKS["sound"]), qr_message("鳥鳴 白頭翁"), qr_message("知識卡")],
     )
 
@@ -1226,6 +1251,27 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(404)
             self.end_headers()
             return
+        sound_match = re.fullmatch(r"/sound/([a-z][a-z0-9-]*)\.m4a", self.path)
+        if sound_match:
+            code = sound_match.group(1)
+            if code not in sounds.SOUNDS:
+                self.send_response(404)
+                self.end_headers()
+                return
+            path, _duration = sounds.ensure_sound(code)
+            if not path:
+                self.send_response(503)
+                self.end_headers()
+                return
+            with open(path, "rb") as fh:
+                body = fh.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mp4")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         match = re.fullmatch(r"/export/([0-9a-f]{32})\.csv", self.path)
         if match:
             path = store.export_file_path(match.group(1))
@@ -1347,6 +1393,7 @@ def main():
     server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     print(f"BirdScope LINE bot listening on port {port}", flush=True)
     threading.Thread(target=ensure_richmenu, daemon=True).start()
+    threading.Thread(target=sounds.prewarm, daemon=True).start()
     server.serve_forever()
 
 

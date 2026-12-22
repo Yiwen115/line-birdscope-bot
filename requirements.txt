@@ -1,2 +1,2 @@
-# 只用 Python 標準函式庫，不需要安裝任何套件
-# 產生選單圖與大頭貼的 tools/make_assets.py 需要 Pillow，但那是本機工具，不影響 Render 部署
+# 鳥聲轉 m4a 需要 ffmpeg，imageio-ffmpeg 提供跨平台執行檔
+imageio-ffmpeg>=0.5
