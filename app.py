@@ -748,7 +748,7 @@ def bird_card_reply(bird, heading):
             image_url=asset_url("banner.png"),
         ),
         fallback,
-        quick=[qr_message("知識卡"), qr_message("尋寶任務"), qr_message("我的紀錄")],
+        quick=[qr_message("隨機一鳥"), qr_message("尋寶任務"), qr_message("我的紀錄")],
     )
 
 
@@ -757,7 +757,7 @@ def guide_search_reply(name):
         return make_reply(
             "請輸入「圖鑑 鳥名」，例如圖鑑 白頭翁\n"
             f"網站圖鑑（824 種）：{LINKS['guide']}",
-            quick=[qr_message("圖鑑 白頭翁"), qr_message("知識卡"), qr_uri("開啟圖鑑", LINKS["guide"])],
+            quick=[qr_message("圖鑑 白頭翁"), qr_message("隨機一鳥"), qr_uri("開啟圖鑑", LINKS["guide"])],
         )
     bird = find_bird(name)
     if bird:
@@ -772,7 +772,7 @@ def guide_search_reply(name):
             f"圖鑑查詢：{name}\n{clean_plain_text(answer)}\n\n"
             "以上是 AI 整理，建議點網站圖鑑對照照片查證\n"
             f"網站圖鑑：{LINKS['guide']}",
-            quick=[qr_uri("開啟圖鑑", LINKS["guide"]), qr_message("知識卡")],
+            quick=[qr_uri("開啟圖鑑", LINKS["guide"]), qr_message("隨機一鳥")],
         )
     return make_reply(
         f"內建資料裡還沒有「{name}」，我先不編造資料\n"
@@ -814,11 +814,11 @@ def qa_reply(user_id, question):
         return make_reply(
             "AI 問答目前暫時無法回應，我先不編造答案\n"
             "可以打「圖鑑 鳥名」查基本資料，或到網站圖鑑查證：" + LINKS["guide"],
-            quick=[qr_message("圖鑑 白頭翁"), qr_message("知識卡"), qr_message("使用說明")],
+            quick=[qr_message("圖鑑 白頭翁"), qr_message("隨機一鳥"), qr_message("使用說明")],
         )
     return make_reply(
         clean_plain_text(answer),
-        quick=[qr_message("知識卡"), qr_message("尋寶任務"), qr_message("使用說明")],
+        quick=[qr_message("隨機一鳥"), qr_message("尋寶任務"), qr_message("使用說明")],
     )
 
 
@@ -840,7 +840,7 @@ def map_reply():
 
 def sound_reply(name):
     examples = "、".join(sounds.SOUNDS[c]["zh"] for c in sounds.SOUNDS)
-    quick = [qr_message("鳥鳴 白頭翁"), qr_message("知識卡")]
+    quick = [qr_message("鳥鳴 白頭翁"), qr_message("隨機一鳥")]
     if not name:
         return make_reply(
             "打「鳥鳴 鳥名」直接在 LINE 聽鳥聲\n"
@@ -872,7 +872,7 @@ def sound_reply(name):
                 "duration": duration,
                 "quickReply": {"items": [
                     qr_message("圖鑑 " + bird["zh"], "圖鑑 " + bird["zh"]),
-                    qr_message("知識卡"),
+                    qr_message("隨機一鳥"),
                 ]},
             }
             return {"text": text, "messages": [{"type": "text", "text": text}, audio]}
@@ -881,7 +881,7 @@ def sound_reply(name):
     return make_reply(
         f"{bird['zh']}｜{bird['sound']}\n"
         f"{reason}，可到網站鳥鳴聆聽：{LINKS['sound']}",
-        quick=[qr_uri("開啟鳥鳴", LINKS["sound"]), qr_message("鳥鳴 白頭翁"), qr_message("知識卡")],
+        quick=[qr_uri("開啟鳥鳴", LINKS["sound"]), qr_message("鳥鳴 白頭翁"), qr_message("隨機一鳥")],
     )
 
 
@@ -935,14 +935,14 @@ def knowledge_card_reply(name):
         if not bird:
             names = "、".join(b["zh"] for b in BIRDS)
             return make_reply(
-                f"知識卡目前內建台灣常見鳥種，還沒有「{name}」\n"
+                f"隨機一鳥目前內建台灣常見鳥種，還沒有「{name}」\n"
                 f"可以選：{names}\n"
                 f"其他鳥種請打「圖鑑 {name}」查詢",
-                quick=[qr_message("知識卡"), qr_message(f"圖鑑 {name}")],
+                quick=[qr_message("隨機一鳥"), qr_message(f"圖鑑 {name}")],
             )
     else:
         bird = random.choice(BIRDS)
-    return bird_card_reply(bird, "鳥類知識卡")
+    return bird_card_reply(bird, "隨機一鳥")
 
 
 def quest_reply(user_id):
@@ -1033,7 +1033,7 @@ def answer_quiz_reply(user_id, state, text):
         return make_reply(
             f"{feedback}\n\n闖關完成，你答對 {score}/{len(QUIZ)} 題\n"
             "想再玩一次打「闖關」，也可以去完成尋寶任務",
-            quick=[qr_message("闖關"), qr_message("尋寶任務"), qr_message("知識卡")],
+            quick=[qr_message("闖關"), qr_message("尋寶任務"), qr_message("隨機一鳥")],
         )
     store.set_state("quiz", user_id, state)
     nxt = quiz_question_reply(state)
@@ -1142,7 +1142,7 @@ def help_reply():
         ]),
         ("查詢與問答", "點範例試試，鳥名可換成想查的鳥", [
             btn_message("圖鑑 白頭翁"), btn_message("鳥鳴 白頭翁"),
-            btn_message("知識卡"), btn_message("AI問答"),
+            btn_message("隨機一鳥"), btn_message("AI問答"),
         ]),
         ("任務與學習", "邊玩邊認識校園鳥類", [
             btn_message("任務"), btn_message("闖關"),
@@ -1171,7 +1171,7 @@ def help_reply():
 GROUP_CORE_EXACT = {
     "使用說明", "說明", "怎麼用", "操作說明", "操作", "教學", "AI問答", "問答",
     "拍照辨識", "辨識", "我的紀錄", "紀錄", "匯出CSV", "分析", "任務", "尋寶任務",
-    "闖關", "知識卡", "觀察點", "QR", "每日一鳥", "分享紀錄卡", "取消", "取消記錄", "記錄這筆", "記錄",
+    "闖關", "知識卡", "隨機一鳥", "觀察點", "QR", "每日一鳥", "分享紀錄卡", "取消", "取消記錄", "記錄這筆", "記錄",
 }
 GROUP_CORE_PREFIX = ("圖鑑", "鳥鳴", "知識卡", "記錄 ", "完成任務", "聽鳥鳴")
 
@@ -1191,7 +1191,7 @@ def handle_text(event, text):
     if t in ("嚴謹版", "嚴謹模式", "閒聊版", "閒聊模式", "一般版"):
         return make_reply(
             "直接打問題就好，例如白頭翁吃什麼",
-            quick=[qr_message("知識卡"), qr_message("使用說明")],
+            quick=[qr_message("隨機一鳥"), qr_message("使用說明")],
         )
     if t in ("取消", "取消記錄"):
         if store.get_pending(user_id):
@@ -1252,7 +1252,7 @@ def handle_text(event, text):
     if t in ("每日一鳥", "今日鳥", "每日鳥", "今天的鳥"):
         return daily_bird_reply()
 
-    card_match = re.match(r"^知識卡(?:[\s:：]+(.+))?$", t)
+    card_match = re.match(r"^(?:知識卡|隨機一鳥)(?:[\s:：]+(.+))?$", t)
     if card_match:
         return knowledge_card_reply((card_match.group(1) or "").strip())
 
@@ -1278,7 +1278,7 @@ def handle_text(event, text):
         return make_reply(
             "直接打問題就好\n"
             "例如白頭翁吃什麼、校園賞鳥要準備什麼",
-            quick=[qr_message("知識卡"), qr_message("尋寶任務")],
+            quick=[qr_message("隨機一鳥"), qr_message("尋寶任務")],
         )
 
     # 明確的關鍵字指令走固定回覆，其餘文字進 AI 問答
