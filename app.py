@@ -885,6 +885,50 @@ def sound_reply(name):
     )
 
 
+
+
+def share_card_reply(user_id):
+    records = store.list_records(user_id)
+    if not records:
+        return make_reply(
+            "還沒有紀錄可以做分享卡，先傳照片辨識並記錄一筆",
+            quick=[qr_message("拍照辨識"), qr_message("每日一鳥")],
+        )
+    try:
+        png = charts.render_share_card(records)
+        url = save_photo(png, "image/png") if png else None
+    except Exception as exc:
+        print(f"[error] 分享卡產生失敗：{exc}", flush=True)
+        url = None
+    if not url:
+        return "分享卡暫時產生失敗，稍後再試一次"
+    text = "你的觀察紀錄分享卡，長按圖片可以傳給朋友"
+    return {"text": text, "messages": [
+        image_message(url),
+        {"type": "text", "text": text,
+         "quickReply": {"items": [qr_message("分析"), qr_message("匯出CSV")]}},
+    ]}
+
+
+def daily_bird_reply():
+    """每日一鳥：依日期固定選一種，當天大家看到同一隻，附知識卡與鳥聲"""
+    from datetime import date
+
+    bird = BIRDS[date.today().toordinal() % len(BIRDS)]
+    card = bird_card_reply(bird, "每日一鳥")
+    messages = [to_line_message(card)]
+    sound = sound_reply(bird["zh"])
+    if isinstance(sound, dict) and sound.get("messages"):
+        messages.extend(sound["messages"])
+    else:
+        messages.append({"type": "text", "text": reply_text_of(sound)})
+    return {"text": card["text"], "messages": messages[:5]}
+
+
+def reply_text_of(reply):
+    return reply["text"] if isinstance(reply, dict) else str(reply)
+
+
 def knowledge_card_reply(name):
     if name:
         bird = find_bird(name)
@@ -1102,7 +1146,7 @@ def help_reply():
         ]),
         ("任務與學習", "邊玩邊認識校園鳥類", [
             btn_message("任務"), btn_message("闖關"),
-            btn_message("觀察點"), btn_message("QR"),
+            btn_message("觀察點"), btn_message("每日一鳥"),
         ]),
     ]
     bubbles = []
@@ -1127,7 +1171,7 @@ def help_reply():
 GROUP_CORE_EXACT = {
     "使用說明", "說明", "怎麼用", "操作說明", "操作", "教學", "AI問答", "問答",
     "拍照辨識", "辨識", "我的紀錄", "紀錄", "匯出CSV", "分析", "任務", "尋寶任務",
-    "闖關", "知識卡", "觀察點", "QR", "取消", "取消記錄", "記錄這筆", "記錄",
+    "闖關", "知識卡", "觀察點", "QR", "每日一鳥", "分享紀錄卡", "取消", "取消記錄", "記錄這筆", "記錄",
 }
 GROUP_CORE_PREFIX = ("圖鑑", "鳥鳴", "知識卡", "記錄 ", "完成任務", "聽鳥鳴")
 
@@ -1202,6 +1246,11 @@ def handle_text(event, text):
     sound_match = re.match(r"^(?:鳥鳴|聽鳥鳴|叫聲)(?:[\s:：]+(.+))?$", t)
     if sound_match:
         return sound_reply((sound_match.group(1) or "").strip())
+
+    if t in ("分享紀錄卡", "紀錄卡", "分享卡"):
+        return share_card_reply(user_id)
+    if t in ("每日一鳥", "今日鳥", "每日鳥", "今天的鳥"):
+        return daily_bird_reply()
 
     card_match = re.match(r"^知識卡(?:[\s:：]+(.+))?$", t)
     if card_match:

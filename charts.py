@@ -98,3 +98,40 @@ def render_chart(records):
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
+
+
+def render_share_card(records):
+    """分享紀錄卡：可傳給朋友的觀察成果圖，沒有紀錄回 None"""
+    if not records:
+        return None
+    from PIL import Image, ImageDraw
+
+    width, height = 1080, 1080
+    img = Image.new("RGB", (width, height), BG)
+    draw = ImageDraw.Draw(img)
+    title_f, head_f, label_f, small_f = _font(54), _font(42), _font(34), _font(28)
+    species = Counter(r["species_zh"] for r in records)
+
+    draw.rectangle([0, 0, width, 170], fill=YELLOW)
+    draw.text((60, 50), "BirdScope 羽見未來", font=title_f, fill=NAVY)
+    draw.text((60, 220), "我的觀察紀錄", font=head_f, fill=NAVY)
+    draw.text((60, 300), f"總紀錄 {len(records)} 筆", font=label_f, fill=NAVY)
+    draw.text((60, 360), f"鳥種 {len(species)} 種", font=label_f, fill=NAVY)
+    top = species.most_common(1)[0]
+    draw.text((60, 420), f"常見 {top[0]} {top[1]} 筆", font=label_f, fill=NAVY)
+
+    draw.line([60, 510, 1020, 510], fill=LINE, width=2)
+    draw.text((60, 540), "最近紀錄", font=head_f, fill=NAVY)
+    y = 620
+    for r in records[:3]:
+        draw.text((60, y), r["species_zh"][:8], font=label_f, fill=NAVY)
+        draw.text((560, y), (r.get("datetime") or "")[:10], font=label_f, fill=GRAY)
+        y += 70
+
+    draw.line([60, 880, 1020, 880], fill=LINE, width=2)
+    draw.text((60, 920), "一起賞鳥，傳照片辨識查證", font=label_f, fill=NAVY)
+    draw.text((60, 985), "LINE @743bwrvf", font=small_f, fill=GRAY)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
