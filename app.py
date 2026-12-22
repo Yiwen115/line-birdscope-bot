@@ -802,6 +802,15 @@ def clean_plain_text(text):
 
 
 def qa_reply(user_id, question):
+    context = ""
+    last = store.get_last_identification(user_id)
+    if last and last.get("species_zh"):
+        context = (
+            f"使用者剛才傳照片辨識，結果是{last['species_zh']}"
+            f"（{last.get('scientific_name', '')}），"
+            f"查證線索：{last.get('clues', '')}，信心：{last.get('confidence', '')}\n"
+            "問題若提到圖中、這隻、剛才，指的是這次辨識結果\n"
+        )
     prompt = (
         "你是 BirdScope 羽見未來的嚴謹查證助手，用繁體中文回答鳥類與生態問題\n"
         "回答精簡清楚，依序寫結論、依據、不確定處、建議查證來源，全文不超過350字"
@@ -809,9 +818,10 @@ def qa_reply(user_id, question):
         "這是LINE純文字，不要用markdown符號，不要星號、井號、條列符號或分隔線\n"
         "後端沒有即時搜尋能力，不要宣稱已搜尋網站或即時鳥況\n"
         "不確定的資料要明說，不要編造精確數字或保育等級\n"
-        f"問題：{question}"
+        + context
+        + f"問題：{question}"
     )
-    answer = ask_gemini_text(prompt)
+    answer = ask_gemini_text(prompt) or ask_gemini_text(prompt)
     if not answer:
         return make_reply(
             "AI 問答目前暫時無法回應，我先不編造答案\n"
