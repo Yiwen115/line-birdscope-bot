@@ -1474,7 +1474,7 @@ class Handler(BaseHTTPRequestHandler):
             if _hashlib.sha256(token.encode()).hexdigest() != "89e952d5f3473b55ba447510dc61be577806096f558e4d581606513c55d00185":
                 self.send_response(403); self.end_headers(); return
             Handler._eval_count = getattr(Handler, "_eval_count", 0) + 1
-            if Handler._eval_count > 40:
+            if Handler._eval_count > 80:
                 self.send_response(429); self.end_headers(); return
             length = int(self.headers.get("Content-Length") or 0)
             if length <= 0 or length > 3000000:
