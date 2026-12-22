@@ -768,7 +768,7 @@ def guide_search_reply(name):
     )
     if answer:
         return make_reply(
-            f"圖鑑查詢：{name}\n{answer}\n\n"
+            f"圖鑑查詢：{name}\n{clean_plain_text(answer)}\n\n"
             "以上是 AI 整理，建議點網站圖鑑對照照片查證\n"
             f"網站圖鑑：{LINKS['guide']}",
             quick=[qr_uri("開啟圖鑑", LINKS["guide"]), qr_message("知識卡")],
@@ -781,11 +781,29 @@ def guide_search_reply(name):
     )
 
 
+
+def clean_plain_text(text):
+    """LINE 不渲染 markdown，移除 **、###、條列符號與分隔線，只留乾淨純文字"""
+    lines = []
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if set(line) <= set("-=*_ ") and line:
+            continue
+        line = line.lstrip("#").strip()
+        line = re.sub(r"^[-*+]\s+", "", line)
+        line = line.replace("**", "").replace("__", "").replace("`", "")
+        lines.append(line)
+    cleaned = "\n".join(lines)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+    return cleaned
+
+
 def qa_reply(user_id, question):
     prompt = (
         "你是 BirdScope 羽見未來的嚴謹查證助手，用繁體中文回答鳥類與生態問題\n"
-        "回答精簡清楚，依序寫結論、依據、不確定處、建議查證來源"
+        "回答精簡清楚，依序寫結論、依據、不確定處、建議查證來源，全文不超過350字"
         "（例如台灣生物多樣性網絡 TBN、eBird、網站圖鑑），每段一到兩句\n"
+        "這是LINE純文字，不要用markdown符號，不要星號、井號、條列符號或分隔線\n"
         "後端沒有即時搜尋能力，不要宣稱已搜尋網站或即時鳥況\n"
         "不確定的資料要明說，不要編造精確數字或保育等級\n"
         f"問題：{question}"
@@ -798,7 +816,7 @@ def qa_reply(user_id, question):
             quick=[qr_message("圖鑑 白頭翁"), qr_message("知識卡"), qr_message("使用說明")],
         )
     return make_reply(
-        "嚴謹查證\n" + answer,
+        clean_plain_text(answer),
         quick=[qr_message("知識卡"), qr_message("尋寶任務"), qr_message("使用說明")],
     )
 
@@ -1110,7 +1128,7 @@ def handle_text(event, text):
     # 模式切換與取消優先，避免跟紀錄流程混線
     if t in ("嚴謹版", "嚴謹模式", "閒聊版", "閒聊模式", "一般版"):
         return make_reply(
-            "問答一律嚴謹查證，直接打問題就好，例如白頭翁吃什麼",
+            "直接打問題就好，例如白頭翁吃什麼",
             quick=[qr_message("知識卡"), qr_message("使用說明")],
         )
     if t in ("取消", "取消記錄"):
@@ -1191,7 +1209,7 @@ def handle_text(event, text):
 
     if t in ("AI問答", "問答", "AI 問答"):
         return make_reply(
-            "AI 問答一律嚴謹查證，直接打問題就好\n"
+            "直接打問題就好\n"
             "例如白頭翁吃什麼、校園賞鳥要準備什麼",
             quick=[qr_message("知識卡"), qr_message("尋寶任務")],
         )
@@ -1241,7 +1259,7 @@ def handle_event(event):
             text = (
                 "大家好，我是 BirdScope 羽見未來\n"
                 "群組裡傳鳥照片我會辨識查證，點「記錄這筆」存成群組紀錄\n"
-                "打「操作說明」點按鈕，或 @我 直接問問題，問答一律嚴謹查證\n"
+                "打「操作說明」點按鈕，或 @我 直接問問題\n"
                 "平常聊天我會安靜，不會插話"
             )
             return make_reply(text, quick=[qr_message("操作說明"), qr_message("任務"), qr_message("我的紀錄")])
