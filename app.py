@@ -1467,27 +1467,6 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
-        if self.path.rstrip("/") == "/eval-identify-20261222":
-            # 暫時準確率測試入口，測完移除，token 只存雜湊、上限40次
-            import hashlib as _hashlib
-            token = self.headers.get("X-Eval-Token", "")
-            if _hashlib.sha256(token.encode()).hexdigest() != "89e952d5f3473b55ba447510dc61be577806096f558e4d581606513c55d00185":
-                self.send_response(403); self.end_headers(); return
-            Handler._eval_count = getattr(Handler, "_eval_count", 0) + 1
-            if Handler._eval_count > 80:
-                self.send_response(429); self.end_headers(); return
-            length = int(self.headers.get("Content-Length") or 0)
-            if length <= 0 or length > 3000000:
-                self.send_response(413); self.end_headers(); return
-            image_bytes = self.rfile.read(length)
-            mime = self.headers.get("Content-Type", "image/jpeg").split(";")[0]
-            model_text = ask_gemini(image_bytes, mime)
-            result = {"model": gemini_model(), "raw": model_text, "parsed": parse_identification(model_text) if model_text else None}
-            body = json.dumps(result, ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers(); self.wfile.write(body); return
         if self.path.rstrip("/") != "/webhook":
             self.send_response(404)
             self.end_headers()
