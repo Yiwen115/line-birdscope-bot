@@ -221,12 +221,20 @@ def download_line_image(message_id):
         return None, None
 
 
+def gemini_model():
+    """gemini-2.5-flash 已對新使用者停用並回 404，自動改用後繼模型"""
+    model = env("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+    if model in ("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite"):
+        return "gemini-3.5-flash-lite"
+    return model
+
+
 def ask_gemini(image_bytes, mime):
     """呼叫 Gemini 辨識，沒有金鑰或失敗回傳 None，不編造鳥種"""
     api_key = env("GEMINI_API_KEY")
     if not api_key or not image_bytes:
         return None
-    model = env("GEMINI_MODEL") or "gemini-2.5-flash"
+    model = gemini_model()
     payload = json.dumps(
         {
             "contents": [
@@ -242,7 +250,7 @@ def ask_gemini(image_bytes, mime):
                     ]
                 }
             ],
-            "generationConfig": {"temperature": 0.2, "maxOutputTokens": 1200, "thinkingConfig": {"thinkingBudget": 0}},
+            "generationConfig": {"temperature": 0.2, "maxOutputTokens": 1200},
         }
     ).encode("utf-8")
     req = urllib.request.Request(
@@ -276,11 +284,11 @@ def ask_gemini_text(prompt):
     api_key = env("GEMINI_API_KEY")
     if not api_key:
         return None
-    model = env("GEMINI_MODEL") or "gemini-2.5-flash"
+    model = gemini_model()
     payload = json.dumps(
         {
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.4, "maxOutputTokens": 1600, "thinkingConfig": {"thinkingBudget": 0}},
+            "generationConfig": {"temperature": 0.4, "maxOutputTokens": 1600},
         }
     ).encode("utf-8")
     req = urllib.request.Request(

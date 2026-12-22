@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import tempfile
 import threading
 import urllib.request
@@ -146,8 +147,24 @@ def probe_duration_ms(path, exe=None):
 
 
 def _download(url, dest):
+    # Wikimedia 對連續下載會回 429，退避重試
+    last_exc = None
+    for attempt, wait in enumerate((0, 5, 15, 30)):
+        if wait:
+            time.sleep(wait)
+        try:
+            _download_once(url, dest)
+            return
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code != 429:
+                raise
+    raise last_exc
+
+
+def _download_once(url, dest):
     req = urllib.request.Request(
-        url, headers={"User-Agent": "BirdScopeBot/1.0 (educational LINE bot)"}
+        url, headers={"User-Agent": "BirdScopeBot/1.0 (educational LINE bot; contact via LINE @743bwrvf)"}
     )
     total = 0
     with urllib.request.urlopen(req, timeout=30) as resp, open(dest, "wb") as fh:
@@ -225,3 +242,4 @@ def prewarm():
     """啟動後背景預先準備全部音源，第一位使用者不用等下載轉檔"""
     for code in SOUNDS:
         ensure_sound(code)
+        time.sleep(2)
