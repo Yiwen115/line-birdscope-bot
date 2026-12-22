@@ -235,14 +235,14 @@ def ask_gemini(image_bytes, mime):
                         {"text": IDENTIFY_PROMPT},
                         {
                             "inline_data": {
-                                "mime_type": mime or "image/jpeg",
+                                "mime_type": (mime or "image/jpeg").replace("image/jpg", "image/jpeg"),
                                 "data": base64.b64encode(image_bytes).decode("utf-8"),
                             }
                         },
                     ]
                 }
             ],
-            "generationConfig": {"temperature": 0.2, "maxOutputTokens": 600},
+            "generationConfig": {"temperature": 0.2, "maxOutputTokens": 1200, "thinkingConfig": {"thinkingBudget": 0}},
         }
     ).encode("utf-8")
     req = urllib.request.Request(
@@ -254,6 +254,10 @@ def ask_gemini(image_bytes, mime):
     try:
         with urllib.request.urlopen(req, timeout=60) as resp:
             data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "ignore")[:300]
+        print(f"[error] Gemini 呼叫失敗 HTTP {exc.code}：{detail}", flush=True)
+        return None
     except Exception as exc:
         print(f"[error] Gemini 呼叫失敗：{exc}", flush=True)
         return None
@@ -276,7 +280,7 @@ def ask_gemini_text(prompt):
     payload = json.dumps(
         {
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.4, "maxOutputTokens": 900},
+            "generationConfig": {"temperature": 0.4, "maxOutputTokens": 1600, "thinkingConfig": {"thinkingBudget": 0}},
         }
     ).encode("utf-8")
     req = urllib.request.Request(
@@ -290,6 +294,10 @@ def ask_gemini_text(prompt):
             data = json.loads(resp.read().decode("utf-8"))
         parts = data["candidates"][0]["content"]["parts"]
         return "".join(p.get("text", "") for p in parts).strip() or None
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "ignore")[:300]
+        print(f"[error] Gemini 文字問答失敗 HTTP {exc.code}：{detail}", flush=True)
+        return None
     except Exception as exc:
         print(f"[error] Gemini 文字問答失敗：{exc}", flush=True)
         return None
@@ -299,13 +307,17 @@ def parse_identification(model_text):
     """解析模型三行格式，回傳 dict 或 None"""
     species = confidence = clues = ""
     for line in (model_text or "").splitlines():
-        line = line.strip().lstrip("-* ")
-        if line.startswith("可能鳥種"):
-            species = line.split("：", 1)[-1].strip()
-        elif line.startswith("信心"):
-            confidence = line.split("：", 1)[-1].strip()
-        elif line.startswith("查證線索"):
-            clues = line.split("：", 1)[-1].strip()
+        line = line.strip().lstrip("-* ").replace("**", "")
+        label, sep, value = line.partition("：") if "：" in line else line.partition(":")
+        if not sep:
+            continue
+        label, value = label.strip(), value.strip()
+        if label in ("可能鳥種", "鳥種", "物種", "名稱", "辨識結果"):
+            species = value
+        elif label in ("信心", "信心程度", "可信度"):
+            confidence = value
+        elif label in ("查證線索", "線索", "特徵", "辨識特徵"):
+            clues = value
     if not species:
         return None
     match = re.match(r"(.+?)[（(](.+?)[）)]\s*$", species)
@@ -1037,6 +1049,42 @@ def handle_audio_event(event):
     )
 
 
+
+def help_reply():
+    """操作說明改成可點按鈕的卡片，使用者不用記指令、不用打字"""
+    groups = [
+        ("辨識與紀錄", "傳照片辨識，存成紀錄備份", [
+            btn_message("拍照辨識"), btn_message("我的紀錄"),
+            btn_message("匯出CSV"), btn_message("分析"),
+        ]),
+        ("查詢與問答", "點範例試試，鳥名可換成想查的鳥", [
+            btn_message("圖鑑 白頭翁"), btn_message("鳥鳴 白頭翁"),
+            btn_message("知識卡"), btn_message("嚴謹版"),
+        ]),
+        ("任務與學習", "邊玩邊認識校園鳥類", [
+            btn_message("任務"), btn_message("闖關"),
+            btn_message("觀察點"), btn_message("QR"),
+        ]),
+    ]
+    bubbles = []
+    for title, subtitle, buttons in groups:
+        bubbles.append(flex_card(
+            title, subtitle,
+            [("怎麼用", "點下面的按鈕就可以，不用打字")],
+            buttons=buttons,
+            image_url=asset_url("banner.png"),
+        ))
+    fallback = (
+        "操作說明：點卡片上的按鈕就可以，不用記指令\n"
+        "辨識紀錄、查詢問答、任務學習三組，左右滑看更多\n"
+        "想查別種鳥，把範例的白頭翁換成鳥名，例如圖鑑 麻雀"
+    )
+    return flex_reply(
+        "操作說明", {"type": "carousel", "contents": bubbles}, fallback,
+        quick=[qr_message("使用說明"), qr_uri("開啟網站", LINKS["home"])],
+    )
+
+
 def handle_text(event, text):
     user_id = user_id_of(event)
     t = (text or "").strip()
@@ -1150,7 +1198,9 @@ def handle_text(event, text):
         if menu:
             return {"text": QUICK_HELP, "messages": [image_message(menu), {"type": "text", "text": QUICK_HELP}]}
         return QUICK_HELP
-    if t in ("辨識", "拍照", "拍照辨識", "這是什麼鳥", "操作說明", "操作", "教學", "照片"):
+    if t in ("操作說明", "操作", "教學"):
+        return help_reply()
+    if t in ("辨識", "拍照", "拍照辨識", "這是什麼鳥", "照片"):
         return reply_for_text(t)
 
     return qa_reply(user_id, t)
