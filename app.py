@@ -376,7 +376,9 @@ def is_group(event):
 
 def mentioned_self(event):
     mention = (event.get("message") or {}).get("mention") or {}
-    return any(m.get("isSelf") for m in mention.get("mentionees", []))
+    if any(m.get("isSelf") for m in mention.get("mentionees", [])):
+        return True
+    return "@BirdScope" in ((event.get("message") or {}).get("text") or "")
 
 
 def handle_image_event(event):
@@ -1182,7 +1184,12 @@ def handle_text(event, text):
     if is_group(event):
         # 去掉 @BirdScope 羽見未來 這類提及文字
         t = re.sub(r"^@\S+(\s+\S+)?\s+", "", t) if mentioned_self(event) else t
-        busy = store.get_pending(user_id) or store.get_state("quiz", user_id)
+        qa_open = store.get_state("qa_open", user_id, 0)
+        busy = (
+            store.get_pending(user_id)
+            or store.get_state("quiz", user_id)
+            or (qa_open and time.time() - qa_open < 300)
+        )
         core = t in GROUP_CORE_EXACT or t.startswith(GROUP_CORE_PREFIX)
         if not mentioned_self(event) and not core and not busy:
             return None
@@ -1275,6 +1282,7 @@ def handle_text(event, text):
         return qr_reply()
 
     if t in ("AI問答", "問答", "AI 問答"):
+        store.set_state("qa_open", user_id, time.time())
         return make_reply(
             "直接打問題就好\n"
             "例如白頭翁吃什麼、校園賞鳥要準備什麼",
@@ -1292,6 +1300,7 @@ def handle_text(event, text):
     if t in ("辨識", "拍照", "拍照辨識", "這是什麼鳥", "照片"):
         return reply_for_text(t)
 
+    store.set_state("qa_open", user_id, 0)
     return qa_reply(user_id, t)
 
 
