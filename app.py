@@ -362,11 +362,20 @@ def format_identify_reply(model_text):
 def user_id_of(event):
     source = event.get("source") or {}
     return (
-        source.get("userId")
-        or source.get("groupId")
+        source.get("groupId")
         or source.get("roomId")
+        or source.get("userId")
         or "unknown"
     )
+
+
+def is_group(event):
+    return (event.get("source") or {}).get("type") in ("group", "room")
+
+
+def mentioned_self(event):
+    mention = (event.get("message") or {}).get("mention") or {}
+    return any(m.get("isSelf") for m in mention.get("mentionees", []))
 
 
 def handle_image_event(event):
@@ -773,38 +782,24 @@ def guide_search_reply(name):
 
 
 def qa_reply(user_id, question):
-    mode = store.get_state("modes", user_id, "casual")
-    if mode == "rigorous":
-        prompt = (
-            "你是 BirdScope 羽見未來的嚴謹查證助手，用繁體中文回答鳥類與生態問題\n"
-            "後端沒有即時搜尋能力，不要宣稱已搜尋多個網站\n"
-            "請用結構回答：結論、依據、不確定處、建議查證來源"
-            "（例如台灣生物多樣性網絡 TBN、eBird、網站圖鑑）\n"
-            "不確定的資料要明說，不要編造精確數字或保育等級\n"
-            f"問題：{question}"
-        )
-    else:
-        prompt = (
-            "你是 BirdScope 羽見未來的 AI 問答助手，用繁體中文自然回答鳥類與生態問題，"
-            "語氣正式友善、清楚易懂，不要宣稱即時鳥況或已搜尋網站，不確定就明說\n"
-            f"問題：{question}"
-        )
+    prompt = (
+        "你是 BirdScope 羽見未來的嚴謹查證助手，用繁體中文回答鳥類與生態問題\n"
+        "回答精簡清楚，依序寫結論、依據、不確定處、建議查證來源"
+        "（例如台灣生物多樣性網絡 TBN、eBird、網站圖鑑），每段一到兩句\n"
+        "後端沒有即時搜尋能力，不要宣稱已搜尋網站或即時鳥況\n"
+        "不確定的資料要明說，不要編造精確數字或保育等級\n"
+        f"問題：{question}"
+    )
     answer = ask_gemini_text(prompt)
     if not answer:
         return make_reply(
             "AI 問答目前暫時無法回應，我先不編造答案\n"
-            "你可以打「圖鑑 鳥名」查基本資料、打「知識卡」看常見鳥種，"
-            f"或到網站圖鑑查證：{LINKS['guide']}",
+            "可以打「圖鑑 鳥名」查基本資料，或到網站圖鑑查證：" + LINKS["guide"],
             quick=[qr_message("圖鑑 白頭翁"), qr_message("知識卡"), qr_message("使用說明")],
         )
-    label = "嚴謹查證" if mode == "rigorous" else "AI 問答"
     return make_reply(
-        f"{label}\n{answer}",
-        quick=[
-            qr_message("嚴謹版" if mode != "rigorous" else "閒聊版"),
-            qr_message("知識卡"),
-            qr_message("尋寶任務"),
-        ],
+        "嚴謹查證\n" + answer,
+        quick=[qr_message("知識卡"), qr_message("尋寶任務"), qr_message("使用說明")],
     )
 
 
@@ -1067,7 +1062,7 @@ def help_reply():
         ]),
         ("查詢與問答", "點範例試試，鳥名可換成想查的鳥", [
             btn_message("圖鑑 白頭翁"), btn_message("鳥鳴 白頭翁"),
-            btn_message("知識卡"), btn_message("嚴謹版"),
+            btn_message("知識卡"), btn_message("AI問答"),
         ]),
         ("任務與學習", "邊玩邊認識校園鳥類", [
             btn_message("任務"), btn_message("闖關"),
@@ -1093,26 +1088,30 @@ def help_reply():
     )
 
 
+GROUP_CORE_EXACT = {
+    "使用說明", "說明", "怎麼用", "操作說明", "操作", "教學", "AI問答", "問答",
+    "拍照辨識", "辨識", "我的紀錄", "紀錄", "匯出CSV", "分析", "任務", "尋寶任務",
+    "闖關", "知識卡", "觀察點", "QR", "取消", "取消記錄", "記錄這筆", "記錄",
+}
+GROUP_CORE_PREFIX = ("圖鑑", "鳥鳴", "知識卡", "記錄 ", "完成任務", "聽鳥鳴")
+
+
 def handle_text(event, text):
     user_id = user_id_of(event)
     t = (text or "").strip()
+    if is_group(event):
+        # 去掉 @BirdScope 羽見未來 這類提及文字
+        t = re.sub(r"^@\S+(\s+\S+)?\s+", "", t) if mentioned_self(event) else t
+        busy = store.get_pending(user_id) or store.get_state("quiz", user_id)
+        core = t in GROUP_CORE_EXACT or t.startswith(GROUP_CORE_PREFIX)
+        if not mentioned_self(event) and not core and not busy:
+            return None
 
     # 模式切換與取消優先，避免跟紀錄流程混線
-    if t in ("嚴謹版", "嚴謹模式"):
-        store.set_state("modes", user_id, "rigorous")
+    if t in ("嚴謹版", "嚴謹模式", "閒聊版", "閒聊模式", "一般版"):
         return make_reply(
-            "已切換為嚴謹查證模式\n"
-            "之後的問答會結構化回答、標明不確定處並建議查證來源\n"
-            "後端沒有即時搜尋能力，不會宣稱已搜尋多個網站\n"
-            "打「閒聊版」可回一般問答，核心指令隨時可用",
-            quick=[qr_message("閒聊版"), qr_message("知識卡"), qr_message("使用說明")],
-        )
-    if t in ("閒聊版", "閒聊模式", "一般版"):
-        store.set_state("modes", user_id, "casual")
-        return make_reply(
-            "已切換回一般問答模式，直接問我鳥類與生態問題就可以\n"
-            "需要嚴謹查證時打「嚴謹版」",
-            quick=[qr_message("嚴謹版"), qr_message("知識卡"), qr_message("尋寶任務")],
+            "問答一律嚴謹查證，直接打問題就好，例如白頭翁吃什麼",
+            quick=[qr_message("知識卡"), qr_message("使用說明")],
         )
     if t in ("取消", "取消記錄"):
         if store.get_pending(user_id):
@@ -1191,13 +1190,10 @@ def handle_text(event, text):
         return qr_reply()
 
     if t in ("AI問答", "問答", "AI 問答"):
-        mode = store.get_state("modes", user_id, "casual")
-        mode_text = "嚴謹查證" if mode == "rigorous" else "一般問答"
         return make_reply(
-            f"AI 問答（目前是{mode_text}模式）\n"
-            "直接打問題就可以，例如白頭翁吃什麼、校園賞鳥要準備什麼\n"
-            "打「嚴謹版」切換嚴謹查證，打「閒聊版」回一般問答",
-            quick=[qr_message("嚴謹版"), qr_message("知識卡"), qr_message("尋寶任務")],
+            "AI 問答一律嚴謹查證，直接打問題就好\n"
+            "例如白頭翁吃什麼、校園賞鳥要準備什麼",
+            quick=[qr_message("知識卡"), qr_message("尋寶任務")],
         )
 
     # 明確的關鍵字指令走固定回覆，其餘文字進 AI 問答
@@ -1241,6 +1237,14 @@ def handle_event(event):
     """處理單一 LINE 事件，回傳要回覆的文字／物件或 None"""
     event_type = event.get("type")
     if event_type in ("follow", "join"):
+        if event_type == "join":
+            text = (
+                "大家好，我是 BirdScope 羽見未來\n"
+                "群組裡傳鳥照片我會辨識查證，點「記錄這筆」存成群組紀錄\n"
+                "打「操作說明」點按鈕，或 @我 直接問問題，問答一律嚴謹查證\n"
+                "平常聊天我會安靜，不會插話"
+            )
+            return make_reply(text, quick=[qr_message("操作說明"), qr_message("任務"), qr_message("我的紀錄")])
         banner = asset_url("banner.png")
         if banner:
             return {"text": WELCOME, "messages": [image_message(banner), {"type": "text", "text": WELCOME}]}
