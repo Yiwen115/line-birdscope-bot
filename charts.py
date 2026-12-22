@@ -30,7 +30,7 @@ def render_chart(records):
         return None
     from PIL import Image, ImageDraw
 
-    width, height = 1080, 1350
+    width, height = 1080, 1850
     img = Image.new("RGB", (width, height), BG)
     draw = ImageDraw.Draw(img)
     title_f, head_f, label_f, small_f = _font(54), _font(38), _font(30), _font(26)
@@ -92,8 +92,24 @@ def render_chart(records):
         draw.text((940, y), str(n), font=label_f, fill=NAVY)
         y += 72
 
-    draw.line([60, 1270, 1020, 1270], fill=LINE, width=2)
-    draw.text((60, 1290), "依你的 LINE 觀察紀錄統計", font=small_f, fill=GRAY)
+    # 地點分布圓餅圖
+    draw.text((60, 1280), "地點分布", font=head_f, fill=NAVY)
+    locations = Counter((r.get("location") or "未填")[:6] for r in records)
+    colors = [(255, 200, 0), (255, 90, 78), (15, 32, 64), (120, 200, 170), (150, 140, 220), (90, 96, 120)]
+    total = sum(locations.values()) or 1
+    start = -90
+    pie_box = [90, 1360, 490, 1760]
+    legend_y = 1400
+    for i, (name, n) in enumerate(locations.most_common(6)):
+        sweep = 360 * n / total
+        draw.pieslice(pie_box, start, start + sweep, fill=colors[i % len(colors)], outline=BG, width=3)
+        start += sweep
+        draw.rectangle([560, legend_y, 600, legend_y + 34], fill=colors[i % len(colors)])
+        draw.text((620, legend_y), f"{name} {n}筆", font=label_f, fill=NAVY)
+        legend_y += 64
+
+    draw.line([60, 1790, 1020, 1790], fill=LINE, width=2)
+    draw.text((60, 1805), "依你的 LINE 觀察紀錄統計", font=small_f, fill=GRAY)
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
