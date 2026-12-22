@@ -423,8 +423,11 @@ def handle_image_event(event):
         fallback,
         quick=[
             qr_postback("記錄這筆", "action=record_start"),
+            qr_message("這隻吃什麼"),
+            qr_message("在哪看得到"),
+            qr_message("怎麼跟相似鳥分辨"),
+            qr_message("聽鳥鳴", f"鳥鳴 {parsed['species_zh']}"),
             qr_camera_roll("換角度重拍"),
-            qr_uri("查圖鑑", LINKS["guide"]),
         ],
     )
 
