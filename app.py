@@ -1471,20 +1471,6 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
-        if self.path.rstrip("/") == "/eval-identify-20261223":
-            # 暫時測試入口，重測完移除，token只存雜湊
-            given = self.headers.get("X-Eval-Token", "")
-            if hashlib.sha256(given.encode()).hexdigest() != "c3f37beecc34a8547309707a8c53ddde9b4020ae0bf7cbf8b530bebce7eb3c6b":
-                self.send_response(403); self.end_headers(); return
-            length = int(self.headers.get("Content-Length") or 0)
-            image_bytes = self.rfile.read(length) if length else b""
-            model_text = ask_gemini(image_bytes, "image/jpeg") if image_bytes else None
-            parsed = parse_identification(model_text) if model_text else None
-            body = json.dumps({"raw": model_text, "parsed": parsed}, ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers(); self.wfile.write(body); return
         if self.path.rstrip("/") != "/webhook":
             self.send_response(404)
             self.end_headers()
