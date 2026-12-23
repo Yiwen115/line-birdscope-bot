@@ -112,6 +112,101 @@ def find_bird(name):
     return None
 
 
+
+# 學名對照表：辨識後由後端查表帶入，不讓AI憑記憶寫學名
+# 只收錄台灣常見與特有種，查不到就不顯示學名，不硬湊
+SCIENTIFIC_NAMES = {
+    "白頭翁": "Pycnonotus sinensis", "烏頭翁": "Pycnonotus taivanus",
+    "麻雀": "Passer montanus", "樹雀": "Passer montanus",
+    "綠繡眼": "Zosterops simplex", "斯氏繡眼": "Zosterops simplex",
+    "腹斑綠繡眼": "Zosterops simplex", "繡眼": "Zosterops simplex",
+    "黑冠麻鷺": "Gorsachius melanolophus", "紅嘴黑鵯": "Hypsipetes leucocephalus",
+    "五色鳥": "Psilopogon nuchalis", "臺灣擬啄木": "Psilopogon nuchalis",
+    "台灣擬啄木": "Psilopogon nuchalis", "大卷尾": "Dicrurus macrocercus",
+    "小卷尾": "Dicrurus aeneus", "灰卷尾": "Dicrurus leucophaeus",
+    "珠頸斑鳩": "Spilopelia chinensis", "紅鳩": "Spilopelia tranquebarica",
+    "金背鳩": "Streptopelia orientalis", "夜鷺": "Nycticorax nycticorax",
+    "小白鷺": "Egretta garzetta", "中白鷺": "Ardea intermedia",
+    "大白鷺": "Ardea alba", "黃頭鷺": "Bubulcus coromandus",
+    "蒼鷺": "Ardea cinerea", "紫鷺": "Ardea purpurea",
+    "喜鵲": "Pica serica", "歐亞喜鵲": "Pica pica",
+    "樹鵲": "Dendrocitta formosae", "臺灣藍鵲": "Urocissa caerulea",
+    "台灣藍鵲": "Urocissa caerulea", "松鴉": "Garrulus glandarius",
+    "巨嘴鴉": "Corvus macrorhynchos", "小嘴鴉": "Corvus corone",
+    "家燕": "Hirundo rustica", "洋燕": "Hirundo tahitica",
+    "赤腰燕": "Cecropis striolata", "棕沙燕": "Riparia chinensis",
+    "小雨燕": "Apus nipalensis", "野鴿": "Columba livia", "岩鴿": "Columba livia",
+    "白尾八哥": "Acridotheres javanicus", "林八哥": "Acridotheres grandis",
+    "家八哥": "Acridotheres tristis", "八哥": "Acridotheres cristatellus",
+    "黑領椋鳥": "Gracupica nigricollis", "灰背椋鳥": "Sturnia sinensis",
+    "絲光椋鳥": "Spodiopsar sericeus", "灰椋鳥": "Spodiopsar cineraceus",
+    "紅耳鵯": "Pycnonotus jocosus", "白環鸚嘴鵯": "Spizixos semitorques",
+    "翠鳥": "Alcedo atthis", "白鶺鴒": "Motacilla alba",
+    "灰鶺鴒": "Motacilla cinerea", "褐頭鷦鶯": "Prinia inornata",
+    "灰頭鷦鶯": "Prinia flaviventris", "粉紅鸚嘴": "Sinosuthora webbiana",
+    "山紅頭": "Cyanoderma ruficeps", "小彎嘴": "Pomatorhinus musicus",
+    "大彎嘴": "Erythrogenys erythrocnemis", "繡眼畫眉": "Alcippe morrisonia",
+    "白耳畫眉": "Heterophasia auricularis", "冠羽畫眉": "Yuhina brunneiceps",
+    "藪鳥": "Liocichla steerii", "黃胸藪眉": "Liocichla steerii",
+    "綠畫眉": "Erpornis zantholeuca", "紅頭山雀": "Aegithalos concinnus",
+    "青背山雀": "Parus monticolus", "赤腹山雀": "Sittiparus castaneoventris",
+    "黃山雀": "Machlolophus holsti", "茶腹鳾": "Sitta europaea",
+    "小啄木": "Yungipicus canicapillus", "領角鴞": "Otus lettia",
+    "黃嘴角鴞": "Otus spilocephalus", "褐鷹鴞": "Ninox scutulata",
+    "鳳頭蒼鷹": "Accipiter trivirgatus", "松雀鷹": "Accipiter virgatus",
+    "黑鳶": "Milvus migrans", "大冠鷲": "Spilornis cheela",
+    "紅隼": "Falco tinnunculus", "遊隼": "Falco peregrinus",
+    "黑翅鳶": "Elanus caeruleus", "臺灣竹雞": "Bambusicola sonorivox",
+    "台灣竹雞": "Bambusicola sonorivox", "藍腹鷴": "Lophura swinhoii",
+    "帝雉": "Syrmaticus mikado", "環頸雉": "Phasianus colchicus",
+    "紅冠水雞": "Gallinula chloropus", "白腹秧雞": "Amaurornis phoenicurus",
+    "小鸊鷉": "Tachybaptus ruficollis", "鸕鶿": "Phalacrocorax carbo",
+    "黑面琵鷺": "Platalea minor", "小燕鷗": "Sternula albifrons",
+    "紅嘴鷗": "Chroicocephalus ridibundus", "高蹺鴴": "Himantopus himantopus",
+    "小環頸鴴": "Charadrius dubius", "東方環頸鴴": "Charadrius alexandrinus",
+    "金斑鴴": "Pluvialis fulva", "磯鷸": "Actitis hypoleucos",
+    "青足鷸": "Tringa nebularia", "鷹斑鷸": "Tringa glareola",
+    "彩鷸": "Rostratula benghalensis", "燕鴴": "Glareola maldivarum",
+    "白腰文鳥": "Lonchura striata", "斑文鳥": "Lonchura punctulata",
+    "黑頭文鳥": "Lonchura atricapilla", "金翅雀": "Chloris sinica",
+    "灰頭黑臉鵐": "Emberiza spodocephala", "野鴝": "Calliope calliope",
+    "藍尾鴝": "Tarsiger cyanurus", "黃尾鴝": "Phoenicurus auroreus",
+    "鉛色水鶇": "Phoenicurus fuliginosus", "紫嘯鶇": "Myophonus insularis",
+    "白腹鶇": "Turdus pallidus", "赤腹鶇": "Turdus chrysolaus",
+    "虎鶇": "Zoothera aurea", "烏鶇": "Turdus mandarinus",
+    "栗背林鴝": "Tarsiger johnstoniae", "火冠戴菊": "Regulus goodfellowi",
+    "紋翼畫眉": "Actinodura morrisoniana", "臺灣噪眉": "Trochalopteron morrisonianum",
+    "台灣噪眉": "Trochalopteron morrisonianum", "白喉噪眉": "Pterorhinus ruficeps",
+    "棕噪眉": "Pterorhinus poecilorhynchus", "紅尾伯勞": "Lanius cristatus",
+    "棕背伯勞": "Lanius schach", "黃鸝": "Oriolus chinensis",
+    "朱鸝": "Oriolus traillii", "黑枕藍鶲": "Hypothymis azurea",
+    "黃腹琉璃": "Niltava vivida", "白腹琉璃": "Cyanoptila cyanomelana",
+    "寬嘴鶲": "Muscicapa dauurica", "灰斑鶲": "Muscicapa griseisticta",
+    "極北柳鶯": "Phylloscopus borealis", "黃眉柳鶯": "Phylloscopus inornatus",
+    "冠紋柳鶯": "Phylloscopus reguloides", "深山鶯": "Horornis acanthizoides",
+    "小鶯": "Horornis fortipes", "臺灣叢樹鶯": "Locustella alishanensis",
+    "台灣叢樹鶯": "Locustella alishanensis",
+}
+
+
+def lookup_scientific(name):
+    """依中文名查學名，查不到回傳空字串，不採用AI自行寫的學名"""
+    name = (name or "").strip().replace("臺", "台")
+    if not name:
+        return ""
+    for bird in BIRDS:
+        names = [bird["zh"]] + bird.get("aliases", [])
+        if name in [n.replace("臺", "台") for n in names]:
+            return bird["scientific"]
+    if name in SCIENTIFIC_NAMES:
+        return SCIENTIFIC_NAMES[name]
+    # 容許前後多字，例如「台灣喜鵲」對到「喜鵲」，取最長符合
+    hits = [k for k in SCIENTIFIC_NAMES if k.replace("臺", "台") in name]
+    if hits:
+        return SCIENTIFIC_NAMES[max(hits, key=len)]
+    return ""
+
+
 SPOTS = [
     ("蛋捲廣場", "淡江校園觀察點之一，適合從開闊處觀察樹冠與草地活動的鳥"),
     ("宮燈大道", "淡江校園觀察點之一，林蔭步道適合邊走邊聽鳥鳴、找樹上活動的鳥"),

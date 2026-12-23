@@ -38,7 +38,7 @@ import records as store
 import charts
 import sounds
 from config import LINKS
-from knowledge import BIRDS, QUESTS, QUIZ, SPOTS, find_bird
+from knowledge import BIRDS, QUESTS, QUIZ, SPOTS, find_bird, lookup_scientific
 from messages import HELP, IDENTIFY_FALLBACK, QUICK_HELP, WELCOME, reply_for_text
 from richmenu import richmenu_payload
 
@@ -54,6 +54,8 @@ IDENTIFY_PROMPT = """你是 BirdScope 的賞鳥查證助手，請看這張照片
 - 辨識是給線索查證，不是保證正確的答案，不要宣稱百分之百正確
 - 照片裡如果不是鳥、太模糊或看不出特徵，要老實說不確定，不要硬猜
 - 只根據照片中看得到的羽色、體型、嘴型、頭部與尾部特徵判斷
+- 照片通常在台灣拍攝，優先考慮台灣常見種與特有種，台灣的喜鵲、綠繡眼、五色鳥都是台灣的分類，不要判成中國大陸或日本的近似種
+- 遇到近似種先逐一核對區別特徵再決定，例如八哥看嘴色與翼斑、鵯類看頭部羽色、鴉科看體型尾長與羽色，不要只看整體顏色就下結論
 - 不要宣稱即時鳥況，也不要編造照片裡看不到的資訊
 請嚴格照下面三行格式回答，不要加其他文字：
 可能鳥種：{中文名}（{學名}）
@@ -331,9 +333,11 @@ def parse_identification(model_text):
         return None
     match = re.match(r"(.+?)[（(](.+?)[）)]\s*$", species)
     if match:
-        species_zh, scientific = match.group(1).strip(), match.group(2).strip()
+        species_zh = match.group(1).strip()
     else:
-        species_zh, scientific = species, ""
+        species_zh = species
+    # 學名一律查後端對照表，不採用模型憑記憶寫的學名，查不到就不顯示
+    scientific = lookup_scientific(species_zh)
     return {
         "species_zh": species_zh,
         "scientific": scientific,
@@ -1467,6 +1471,20 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        if self.path.rstrip("/") == "/eval-identify-20261223":
+            # 暫時測試入口，重測完移除，token只存雜湊
+            given = self.headers.get("X-Eval-Token", "")
+            if hashlib.sha256(given.encode()).hexdigest() != "c3f37beecc34a8547309707a8c53ddde9b4020ae0bf7cbf8b530bebce7eb3c6b":
+                self.send_response(403); self.end_headers(); return
+            length = int(self.headers.get("Content-Length") or 0)
+            image_bytes = self.rfile.read(length) if length else b""
+            model_text = ask_gemini(image_bytes, "image/jpeg") if image_bytes else None
+            parsed = parse_identification(model_text) if model_text else None
+            body = json.dumps({"raw": model_text, "parsed": parsed}, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body); return
         if self.path.rstrip("/") != "/webhook":
             self.send_response(404)
             self.end_headers()
