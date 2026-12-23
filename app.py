@@ -52,13 +52,15 @@ GEMINI_URL = (
 IDENTIFY_PROMPT = """你是 BirdScope 的賞鳥查證助手，請看這張照片，用繁體中文回答
 規則：
 - 辨識是給線索查證，不是保證正確的答案，不要宣稱百分之百正確
-- 照片裡如果不是鳥、太模糊或看不出特徵，要老實說不確定，不要硬猜
+- 先判斷照片裡有沒有真實的鳥，人、貓狗、食物、風景、物品、截圖、文字、卡通、插圖、Logo圖案都不是真鳥，不要把形狀或顏色像鳥的東西認成鳥
+- 沒有真鳥、太模糊或看不出特徵時，第一行寫沒有或看不清，可能鳥種寫不確定，不要硬猜任何鳥種
 - 只根據照片中看得到的羽色、體型、嘴型、頭部與尾部特徵判斷
 - 照片通常在台灣拍攝，優先考慮台灣常見種與特有種，台灣的喜鵲、綠繡眼、五色鳥都是台灣的分類，不要判成中國大陸或日本的近似種
 - 遇到近似種先逐一核對區別特徵再決定，例如八哥看嘴色與翼斑、鵯類看頭部羽色、鴉科看體型尾長與羽色，不要只看整體顏色就下結論
 - 不要宣稱即時鳥況，也不要編造照片裡看不到的資訊
-請嚴格照下面三行格式回答，不要加其他文字：
-可能鳥種：{中文名}（{學名}）
+請嚴格照下面四行格式回答，不要加其他文字：
+是否有鳥：{有或沒有或看不清}
+可能鳥種：{中文名}（{學名}），沒有鳥或看不清時寫不確定
 信心：{高或中或低}
 查證線索：{用一到兩句話說明要對照哪些特徵}"""
 
@@ -316,14 +318,16 @@ def ask_gemini_text(prompt):
 
 def parse_identification(model_text):
     """解析模型三行格式，回傳 dict 或 None"""
-    species = confidence = clues = ""
+    species = confidence = clues = has_bird = ""
     for line in (model_text or "").splitlines():
         line = line.strip().lstrip("-* ").replace("**", "")
         label, sep, value = line.partition("：") if "：" in line else line.partition(":")
         if not sep:
             continue
         label, value = label.strip(), value.strip()
-        if label in ("可能鳥種", "鳥種", "物種", "名稱", "辨識結果"):
+        if label in ("是否有鳥", "有沒有鳥", "是否為鳥"):
+            has_bird = value
+        elif label in ("可能鳥種", "鳥種", "物種", "名稱", "辨識結果"):
             species = value
         elif label in ("信心", "信心程度", "可信度"):
             confidence = value
@@ -339,6 +343,7 @@ def parse_identification(model_text):
     # 學名一律查後端對照表，不採用模型憑記憶寫的學名，查不到就不顯示
     scientific = lookup_scientific(species_zh)
     return {
+        "has_bird": has_bird,
         "species_zh": species_zh,
         "scientific": scientific,
         "confidence": confidence,
@@ -396,6 +401,12 @@ def handle_image_event(event):
     parsed = parse_identification(model_text)
     if not parsed:
         return IDENTIFY_FALLBACK
+    if parsed.get("has_bird", "").startswith(("沒有", "看不清", "無")) or "不確定" in parsed["species_zh"]:
+        return make_reply(
+            "這張我看不出有真實的鳥，就不硬猜鳥種了\n"
+            "如果是鳥的照片，換一張鳥體清楚一點的傳給我，我再幫你辨識",
+            quick=[qr_camera_roll("換一張照片"), qr_message("操作說明")],
+        )
     store.save_last_identification(user_id_of(event), parsed)
     fallback = (
         format_identify_reply(model_text)
